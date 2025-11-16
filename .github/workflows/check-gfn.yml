@@ -1,0 +1,64 @@
+name: GeForce NOW Availability Monitor
+
+on:
+  schedule:
+    # Run every 6 hours
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      steam_app_id:
+        description: 'Steam App ID to check'
+        required: false
+        default: '3564740'
+
+env:
+  DEFAULT_STEAM_APP_ID: '3564740'
+  DEFAULT_GAME_NAME: 'Where Winds Meet'
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  check-gfn-availability:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check GeForce NOW availability
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          STEAM_APP_ID="${{ github.event.inputs.steam_app_id || env.DEFAULT_STEAM_APP_ID }}"
+          python check_game.py "$STEAM_APP_ID"
+
+      - name: Commit status changes
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+
+          if [[ -f last_status.txt ]]; then
+            git add last_status.txt
+            git diff --staged --quiet || git commit -m "Update GeForce NOW availability status"
+          fi
+
+      - name: Push changes
+        if: success()
+        run: |
+          git push -u origin ${{ github.ref_name }} || echo "No changes to push"
